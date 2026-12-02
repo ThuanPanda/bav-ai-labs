@@ -98,3 +98,13 @@ Never use camelCase, PascalCase, or snake_case for file/folder names.
 12. **No magic numbers** — Never hardcode numeric/string literals in components or hooks. Extract all constants into `src/shared/constants/`.
 13. **HOC for component reuse** — When a feature-specific component needs to be customized for another feature, use a Higher-Order Component pattern rather than adding feature flags or conditional logic.
 14. **Sub-features** — A feature can contain nested sub-features (regular folders without parentheses) with their own complete ecosystem (`(components)/`, `(hooks)/`, `(services)/`).
+
+## Server Logging & Tracing
+
+Server code (`src/app/api/`, `src/proxy.ts`, `src/instrumentation.ts`, server-only `src/lib/` helpers) logs through **`logger` from `@/lib/observability/logger`**, never `console.*`. One JSON line per entry, carrying `traceId`/`spanId` of the active OpenTelemetry span so Grafana can link Loki and Tempo. Guide: `docs/OBSERVABILITY.md`.
+
+- Data goes in attributes, not the message; errors as `{ err }`.
+- Never log credentials or query strings (credential keys are redacted automatically; log the pathname, not the full URL). Query strings are also removed from trace spans before export.
+- Tracing (`@vercel/otel` in `src/instrumentation.ts`) is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set; trace context is forwarded only to our own backend origin (`NEXT_PUBLIC_API_BASE_URL`). Set `OTEL_SERVICE_NAME` per app.
+- `GET /api/healthz` answers by itself and is never traced.
+- Browser code is unchanged; the logger is server-only.

@@ -1,3 +1,9 @@
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
+# pnpm 10.26+ / 11+ ask for an explicit decision on every dependency that has an install
+# script, and fail with ERR_PNPM_IGNORED_BUILDS otherwise. `ignoredBuiltDependencies` is no
+# longer read. None of these need their script: prebuilt binaries ship as optional packages.
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
+  msw: false
+  sharp: false
+  unrs-resolver: false

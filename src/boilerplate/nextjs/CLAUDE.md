@@ -69,7 +69,7 @@ import { useRouter } from 'next/navigation'; // WRONG
 ```
 src/
 ├── app/
-│   ├── api/                        # API route handlers (proxy to backend)
+│   ├── api/                        # API route handlers (proxy to backend); healthz/ = cluster probe
 │   ├── [locale]/
 │   │   ├── (auth)/                 # Unauthenticated pages
 │   │   ├── (protected)/            # Authenticated pages + shared layout
@@ -81,11 +81,13 @@ src/
 │   ├── (services)/<name>-service.ts
 │   ├── (hooks)/use-<name>-data.ts, use-<name>-actions.ts
 │   └── (components)/<name>-main.tsx, <name>-main-skeleton.tsx
+├── instrumentation.ts              # OpenTelemetry registration + onRequestError (server only)
 ├── i18n/
 │   ├── routing.ts                  # defineRouting (locales, defaultLocale)
 │   └── navigation.ts              # Re-exports Link, useRouter, usePathname
 ├── lib/
 │   ├── api-client.ts              # Axios + error toasts + auth redirect
+│   ├── observability/             # server logger, tracing config, health-check sampler
 │   ├── query-config.ts
 │   └── utils.ts                   # cn()
 ├── messages/
@@ -243,7 +245,21 @@ const t = useTranslations('users');
 
 ---
 
+## Server Logging & Tracing
+
+Server code (route handlers under `src/app/api/`, `src/proxy.ts`, `src/instrumentation.ts`, server-only helpers in `src/lib/`) logs through **`logger` from `@/lib/observability/logger`** — never `console.*`. It writes one JSON line per entry with `traceId`/`spanId` of the active OpenTelemetry span, so Grafana can jump from a Loki line to its Tempo trace. Full guide: `docs/OBSERVABILITY.md`.
+
+- `logger.info('Message in plain words', { attributes })` — put data in attributes, not in the message string; pass errors as `{ err }` so name, message, stack and cause are kept.
+- **Never log credentials or query strings.** Keys matching token/cookie/password/secret/captcha/api-key are redacted automatically; log `req.nextUrl.pathname`, not the full URL. Query strings are also removed from trace spans before export.
+- Tracing is wired in `src/instrumentation.ts` with `@vercel/otel` and is **off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set**. The trace context is forwarded only to our own backend origin (`NEXT_PUBLIC_API_BASE_URL`). Set `OTEL_SERVICE_NAME` per app.
+- `GET /api/healthz` answers by itself (no backend call) and is never traced.
+- Browser code keeps the existing toast/console handling; the logger is server-only.
+
+---
+
 ## What NOT to Do
+
+- ❌ `console.*` in server code (route handlers, `proxy.ts`, `instrumentation.ts`) — use `logger` from `@/lib/observability/logger`
 
 - ❌ `useMemo`, `useCallback`, `React.memo`
 - ❌ `forwardRef`
